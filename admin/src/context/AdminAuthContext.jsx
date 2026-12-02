@@ -31,7 +31,9 @@ export function AdminAuthProvider({ children }) {
         } else {
           await signOut(auth);
           setAdminUser(null);
-          setAuthError('Access denied. This account does not have admin privileges.');
+          setAuthError(
+            `Access denied. Add a Firestore document at users/${firebaseUser.uid} with role: "admin".`
+          );
         }
       } catch (err) {
         setAuthError(err.message || 'Failed to verify admin role.');
