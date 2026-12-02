@@ -12,6 +12,7 @@ import {
 import { Link, router } from 'expo-router';
 import { COLORS, RADIUS, SPACING } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
+import { firebaseDebugInfo } from '@/services/firebase';
 
 function friendlyAuthError(err) {
   const code = err?.code || '';
@@ -68,6 +69,9 @@ export default function LoginScreen() {
           <Text style={styles.warningText}>
             Copy mobile/.env.example to mobile/.env and add your Firebase Web App
             keys, then restart Expo to enable login and Firestore sync.
+          </Text>
+          <Text style={styles.warningText}>
+            Debug: {JSON.stringify(firebaseDebugInfo)}
           </Text>
         </View>
       )}
