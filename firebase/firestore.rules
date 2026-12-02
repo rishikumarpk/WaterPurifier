@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().role == 'admin';
+    }
+
+    function isApprovedDealer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().role == 'dealer'
+        && getUserDoc().dealerStatus == 'approved';
+    }
+
+    function isCustomer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserDoc().role == 'customer';
+    }
+
+    // ==================== USERS ====================
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Users can self-register as a customer or as a pending dealer,
+      // but never as an admin or pre-approved dealer.
+      allow create: if isOwner(uid)
+        && (
+          request.resource.data.role == 'customer'
+          || (
+            request.resource.data.role == 'dealer'
+            && request.resource.data.dealerStatus == 'pending'
+          )
+        );
+
+      // Users can edit their own contact/address info without escalating role/status.
+      // Admins can update any user (e.g., approve/reject dealers).
+      allow update: if isAdmin()
+        || (
+          isOwner(uid)
+          && request.resource.data.role == resource.data.role
+          && (
+            !('dealerStatus' in resource.data)
+            || request.resource.data.dealerStatus == resource.data.dealerStatus
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ==================== PRODUCTS ====================
+    match /products/{productId} {
+      // Public catalog read; only admins can create/edit/seed products.
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ==================== ORDERS ====================
+    match /orders/{orderId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Customers and approved dealers can place orders for themselves
+      // with initial status forced to 'pending'.
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && (
+          (isCustomer() && request.resource.data.userRole == 'customer')
+          || (isApprovedDealer() && request.resource.data.userRole == 'dealer')
+        );
+
+      // Only admins can update order status (confirmed, shipped, delivered, cancelled).
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // ==================== SERVICE REQUESTS ====================
+    match /serviceRequests/{requestId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'open';
+
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+  }
+}
