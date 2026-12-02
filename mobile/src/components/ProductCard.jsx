@@ -6,7 +6,9 @@ import { formatCurrency } from '@/utils/formatters';
  * Displays a single product card in the catalog grid/list.
  * Tapping navigates to `/product/[id]`.
  */
-export default function ProductCard({ product, onPress }) {
+export default function ProductCard({ product, onPress, wholesale = false }) {
+  const activePrice = wholesale ? product.wholesalePrice : product.retailPrice;
+
   return (
     <Pressable
       onPress={onPress}
@@ -30,7 +32,14 @@ export default function ProductCard({ product, onPress }) {
         <Text style={styles.sku}>{product.sku}</Text>
 
         <View style={styles.footer}>
-          <Text style={styles.price}>{formatCurrency(product.retailPrice)}</Text>
+          <View>
+            <Text style={styles.price}>{formatCurrency(activePrice)}</Text>
+            {wholesale && (
+              <Text style={styles.mrpStrike}>
+                MRP {formatCurrency(product.retailPrice)} • Min {product.minBulkQty}
+              </Text>
+            )}
+          </View>
           <Text
             style={[
               styles.stockBadge,
@@ -103,6 +112,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: COLORS.text,
+  },
+  mrpStrike: {
+    fontSize: 10,
+    color: COLORS.accent,
+    fontWeight: '700',
   },
   stockBadge: {
     fontSize: 11,

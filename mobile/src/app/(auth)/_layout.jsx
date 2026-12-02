@@ -13,6 +13,8 @@ export default function AuthLayout() {
     >
       <Stack.Screen name="login" options={{ title: 'Customer Sign In' }} />
       <Stack.Screen name="register" options={{ title: 'Create Account' }} />
+      <Stack.Screen name="dealer-login" options={{ title: 'Dealer Portal Sign In' }} />
+      <Stack.Screen name="dealer-register" options={{ title: 'Dealer Registration' }} />
     </Stack>
   );
 }

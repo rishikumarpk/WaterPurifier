@@ -121,6 +121,15 @@ export default function LoginScreen() {
           </Link>
         </View>
       </View>
+
+      <Link href="/(auth)/dealer-login" asChild>
+        <Pressable style={styles.dealerLinkCard}>
+          <Text style={styles.dealerLinkTitle}>Are you a Califnco Dealer?</Text>
+          <Text style={styles.dealerLinkSub}>
+            Sign in or apply for wholesale bulk pricing →
+          </Text>
+        </Pressable>
+      </Link>
     </ScrollView>
   );
 }
@@ -192,4 +201,15 @@ const styles = StyleSheet.create({
   },
   footerText: { fontSize: 13, color: COLORS.textSecondary },
   linkText: { fontSize: 13, fontWeight: '700', color: COLORS.primaryDark },
+  dealerLinkCard: {
+    marginTop: SPACING.lg,
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    alignItems: 'center',
+  },
+  dealerLinkTitle: { fontSize: 14, fontWeight: '800', color: COLORS.primaryDark },
+  dealerLinkSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
 });

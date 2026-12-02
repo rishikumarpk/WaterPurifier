@@ -81,32 +81,53 @@ export function StoreProvider({ children }) {
     }
   }, [user, userProfile, isFirebaseConfigured]);
 
-  const addToCart = (product, quantity = 1) => {
+  const isDealer =
+    userProfile?.role === 'dealer' && userProfile?.dealerStatus === 'approved';
+
+  const getUnitPrice = useCallback(
+    (product) => (isDealer ? product.wholesalePrice : product.retailPrice),
+    [isDealer]
+  );
+
+  const getMinOrderQty = useCallback(
+    (product) => (isDealer ? Math.min(product.minBulkQty || 1, product.stock || 1) : 1),
+    [isDealer]
+  );
+
+  const addToCart = (product, quantity) => {
+    const minQty = getMinOrderQty(product);
+    const initialQty = quantity !== undefined ? Math.max(quantity, minQty) : minQty;
+
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
         return prev.map((item) =>
           item.product.id === product.id
-            ? { ...item, quantity: Math.min(item.quantity + quantity, product.stock) }
+            ? {
+                ...item,
+                quantity: Math.min(item.quantity + (quantity || 1), product.stock),
+              }
             : item
         );
       }
-      return [...prev, { product, quantity: Math.min(quantity, product.stock) }];
+      return [...prev, { product, quantity: Math.min(initialQty, product.stock) }];
     });
   };
 
   const updateQuantity = (productId, nextQty) => {
-    if (nextQty <= 0) {
-      removeFromCart(productId);
-      return;
-    }
-    setCart((prev) =>
-      prev.map((item) =>
+    setCart((prev) => {
+      const target = prev.find((item) => item.product.id === productId);
+      if (!target) return prev;
+      const minQty = getMinOrderQty(target.product);
+      if (nextQty < minQty) {
+        return prev.filter((item) => item.product.id !== productId);
+      }
+      return prev.map((item) =>
         item.product.id === productId
           ? { ...item, quantity: Math.min(nextQty, item.product.stock) }
           : item
-      )
-    );
+      );
+    });
   };
 
   const removeFromCart = (productId) => {
@@ -123,10 +144,10 @@ export function StoreProvider({ children }) {
   const cartTotal = useMemo(
     () =>
       cart.reduce(
-        (sum, item) => sum + item.product.retailPrice * item.quantity,
+        (sum, item) => sum + getUnitPrice(item.product) * item.quantity,
         0
       ),
-    [cart]
+    [cart, getUnitPrice]
   );
 
   const placeOrder = async ({ shippingAddress, phone, paymentMethod }) => {
@@ -135,11 +156,12 @@ export function StoreProvider({ children }) {
     const orderPayload = {
       userRole: userProfile?.role || 'customer',
       customerName: profile.name || user.email,
+      businessName: userProfile?.businessName || '',
       items: cart.map((item) => ({
         productId: item.product.id,
         sku: item.product.sku,
         name: item.product.name,
-        price: item.product.retailPrice,
+        price: getUnitPrice(item.product),
         quantity: item.quantity,
       })),
       totalAmount: cartTotal,
@@ -185,6 +207,9 @@ export function StoreProvider({ children }) {
   };
 
   const value = {
+    isDealer,
+    getUnitPrice,
+    getMinOrderQty,
     products,
     productsSource,
     reloadProducts,

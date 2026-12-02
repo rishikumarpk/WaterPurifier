@@ -19,11 +19,12 @@ import { formatCurrency } from '@/utils/formatters';
  */
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams();
-  const { products, addToCart } = useStore();
-  const [quantity, setQuantity] = useState(1);
-  const [addedBanner, setAddedBanner] = useState(false);
-
+  const { products, addToCart, isDealer, getUnitPrice, getMinOrderQty } = useStore();
   const product = products.find((item) => item.id === id);
+  const minQty = product ? getMinOrderQty(product) : 1;
+
+  const [quantity, setQuantity] = useState(minQty);
+  const [addedBanner, setAddedBanner] = useState(false);
 
   if (!product) {
     return (
@@ -38,6 +39,8 @@ export default function ProductDetailScreen() {
 
   const specEntries = Object.entries(product.specs || {});
   const inStock = product.stock > 0;
+  const unitPrice = getUnitPrice(product);
+  const cartRoute = isDealer ? '/(dealer)/cart' : '/(customer)/cart';
 
   const handleAddToCart = () => {
     if (!inStock) return;
@@ -63,7 +66,14 @@ export default function ProductDetailScreen() {
           <Text style={styles.title}>{product.name}</Text>
 
           <View style={styles.priceRow}>
-            <Text style={styles.price}>{formatCurrency(product.retailPrice)}</Text>
+            <View>
+              <Text style={styles.price}>{formatCurrency(unitPrice)}</Text>
+              {isDealer && (
+                <Text style={styles.wholesaleNote}>
+                  Wholesale Price (MRP {formatCurrency(product.retailPrice)}) • Min Bulk Qty: {minQty}
+                </Text>
+              )}
+            </View>
             <Text style={styles.rating}>★ {product.rating.toFixed(1)} Rating</Text>
           </View>
 
@@ -100,7 +110,7 @@ export default function ProductDetailScreen() {
               <Text style={styles.addedBannerText}>
                 Added {quantity} × {product.name} to cart.
               </Text>
-              <Pressable onPress={() => router.push('/(customer)/cart')}>
+              <Pressable onPress={() => router.push(cartRoute)}>
                 <Text style={styles.viewCartLink}>View Cart →</Text>
               </Pressable>
             </View>
@@ -111,7 +121,7 @@ export default function ProductDetailScreen() {
       <View style={styles.bottomBar}>
         <View style={styles.qtyControl}>
           <Pressable
-            onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+            onPress={() => setQuantity((q) => Math.max(minQty, q - 1))}
             style={styles.qtyButton}
           >
             <Text style={styles.qtyButtonText}>−</Text>
@@ -132,7 +142,7 @@ export default function ProductDetailScreen() {
         >
           <Text style={styles.addButtonText}>
             {inStock
-              ? `Add to Cart • ${formatCurrency(product.retailPrice * quantity)}`
+              ? `Add ${quantity} • ${formatCurrency(unitPrice * quantity)}`
               : 'Out of Stock'}
           </Text>
         </Pressable>
@@ -197,6 +207,12 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     color: COLORS.primaryDark,
+  },
+  wholesaleNote: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accent,
+    marginTop: 2,
   },
   rating: {
     fontSize: 14,

@@ -92,8 +92,8 @@ WaterPurifierApp/
 - [x] **Stage 1 — Mobile App Foundation & 50+ Mock Products:** Convert `mobile/` to JavaScript, set up Expo Router tab navigation, create 50+ realistic water purifier/filter/pump/dispenser/spare-part products, catalog browsing with search & category filters, and product detail screen.
 - [x] **Stage 2 — Cart, Checkout & Service Booking (Local State):** Shopping cart, checkout, order history, profile management, and service request booking using React Context.
 - [x] **Stage 3 — Firebase Auth & Firestore Integration (Mobile):** Connect Firebase Authentication and Cloud Firestore, seed products, and persist customer orders, service requests, and profiles.
-- [ ] **Stage 4 — Dealer Flow (Mobile):** Separate dealer login/registration, pending-approval gate, wholesale pricing, bulk quantity rules, and dealer order history.
-- [ ] **Stage 5 — Admin Dashboard (React + Vite) & Vercel Deployment:** Build and deploy the web dashboard for managing orders, dealer approvals, and service requests.
+- [x] **Stage 4 — Dealer Flow (Mobile):** Separate dealer login/registration, pending-approval gate, wholesale pricing, bulk quantity rules, and dealer order history.
+- [x] **Stage 5 — Admin Dashboard (React + Vite) & Vercel Deployment:** Build and deploy the web dashboard for managing orders, dealer approvals, and service requests.
 - [ ] **Stage 6 — Firestore Security Rules:** Enforce role-based access rules in `firebase/firestore.rules`.
 - [ ] **Stage 7 — n8n AI Instagram Automation:** Build and document `automation/workflow.json` for daily product selection, AI caption/image generation, and Meta Graph API publishing.
 

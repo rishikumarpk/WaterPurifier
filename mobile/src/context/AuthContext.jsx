@@ -87,6 +87,42 @@ export function AuthProvider({ children }) {
     return cred.user;
   };
 
+  const registerDealer = async ({
+    name,
+    businessName,
+    gstNumber,
+    email,
+    password,
+    phone,
+    address,
+  }) => {
+    if (!isFirebaseConfigured || !auth || !db) {
+      throw new Error('Firebase is not configured. Add your keys in mobile/.env.');
+    }
+
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      email.trim(),
+      password
+    );
+
+    const profileDoc = {
+      name: name.trim(),
+      businessName: businessName.trim(),
+      gstNumber: (gstNumber || '').trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+      role: 'dealer',
+      dealerStatus: 'pending',
+      createdAt: serverTimestamp(),
+    };
+
+    await setDoc(doc(db, 'users', cred.user.uid), profileDoc);
+    setUserProfile({ uid: cred.user.uid, ...profileDoc });
+    return cred.user;
+  };
+
   const logout = async () => {
     if (!auth) return;
     await signOut(auth);
@@ -101,6 +137,7 @@ export function AuthProvider({ children }) {
     isFirebaseConfigured,
     login,
     registerCustomer,
+    registerDealer,
     logout,
     refreshProfile: () => loadUserProfile(user?.uid),
   };

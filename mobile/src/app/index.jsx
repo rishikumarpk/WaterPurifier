@@ -4,11 +4,14 @@ import { COLORS } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 
 /**
- * Auth Gate: waits for Firebase Auth to restore any saved session,
- * then routes signed-in users to the Customer Catalog or guests to Login.
+ * Role-based Auth Gate:
+ * - Unauthenticated -> /(auth)/login
+ * - Approved dealer -> /(dealer)
+ * - Pending/rejected dealer -> /(dealer)/pending
+ * - Customer -> /(customer)
  */
 export default function Index() {
-  const { user, loading } = useAuth();
+  const { user, userProfile, loading } = useAuth();
 
   if (loading) {
     return (
@@ -18,7 +21,18 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={user ? '/(customer)' : '/(auth)/login'} />;
+  if (!user) {
+    return <Redirect href="/(auth)/login" />;
+  }
+
+  if (userProfile?.role === 'dealer') {
+    if (userProfile?.dealerStatus === 'approved') {
+      return <Redirect href="/(dealer)" />;
+    }
+    return <Redirect href="/(dealer)/pending" />;
+  }
+
+  return <Redirect href="/(customer)" />;
 }
 
 const styles = StyleSheet.create({

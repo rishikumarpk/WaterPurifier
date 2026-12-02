@@ -62,6 +62,7 @@ export async function createOrderInFirestore(uid, orderData) {
     userId: uid,
     userRole: orderData.userRole || 'customer',
     customerName: orderData.customerName || '',
+    businessName: orderData.businessName || '',
     items: orderData.items,
     totalAmount: orderData.totalAmount,
     shippingAddress: orderData.shippingAddress,
