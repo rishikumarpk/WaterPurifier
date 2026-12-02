@@ -1,0 +1,494 @@
+{
+  "name": "Daily AI Instagram Post",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Daily Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "igUserId",
+              "value": "YOUR_INSTAGRAM_BUSINESS_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "graphVersion",
+              "value": "v21.0",
+              "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "textModel",
+              "value": "gpt-4o-mini",
+              "type": "string"
+            },
+            {
+              "id": "c4",
+              "name": "imageModel",
+              "value": "dall-e-3",
+              "type": "string"
+            },
+            {
+              "id": "c5",
+              "name": "brandVoice",
+              "value": "friendly, trustworthy, health-focused",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Get Products",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "getAll",
+        "projectId": {
+          "__rl": true,
+          "value": "waterpurifierapp-c81ae",
+          "mode": "id"
+        },
+        "database": "(default)",
+        "collection": "products",
+        "returnAll": true
+      },
+      "credentials": {
+        "googleFirebaseCloudFirestoreOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Firestore account"
+        }
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Pick Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nconst active = items.filter(p => p.active !== false);\nif (!active.length) throw new Error('No active products found in Firestore');\nconst ts = p => p.lastPostedAt ? new Date(p.lastPostedAt).getTime() : 0;\nactive.sort((a, b) => ts(a) - ts(b)); // never-posted first, then least recently posted\nconst p = active[0];\nreturn [{ json: {\n  productId: p._id || p.id,\n  name: p.name || 'Water purifier',\n  description: p.description || '',\n  price: p.price ?? '',\n  category: p.category || ''\n} }];"
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Generate Caption",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.textModel, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'You are a social media copywriter for a water purifier brand. Tone: ' + $('Config').first().json.brandVoice + '. Reply ONLY with JSON: {\"caption\": string (max 300 chars, no hashtags), \"hashtags\": string (8-12 hashtags separated by spaces), \"imagePrompt\": string (a photorealistic product-marketing image description, no text in the image)}' }, { role: 'user', content: 'Product: ' + $json.name + '. Category: ' + $json.category + '. Price: ' + $json.price + '. Details: ' + $json.description }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "OpenAI Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n6",
+      "name": "Parse Caption",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst content = JSON.parse(res.choices[0].message.content);\nconst product = $('Pick Product').first().json;\nreturn [{ json: {\n  ...product,\n  caption: content.caption,\n  hashtags: content.hashtags,\n  imagePrompt: content.imagePrompt\n} }];"
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/images/generations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Config').first().json.imageModel, prompt: $json.imagePrompt, size: '1024x1024', n: 1 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "OpenAI Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n8",
+      "name": "Build Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const base = $('Parse Caption').first().json;\nconst imageUrl = $input.first().json.data[0].url;\nreturn [{ json: {\n  ...base,\n  imageUrl,\n  finalCaption: base.caption + '\\n\\n' + base.hashtags\n} }];"
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Config').first().json.graphVersion + '/' + $('Config').first().json.igUserId + '/media' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $json.imageUrl }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.finalCaption }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "REPLACE_ME",
+          "name": "Meta Graph Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n10",
+      "name": "Wait for Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "n11",
+      "name": "Publish Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Config').first().json.graphVersion + '/' + $('Config').first().json.igUserId + '/media_publish' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $('Create Media Container').first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "REPLACE_ME",
+          "name": "Meta Graph Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "n12",
+      "name": "Prepare Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const post = $('Build Post').first().json;\nreturn [{ json: {\n  id: post.productId,\n  lastPostedAt: new Date().toISOString(),\n  lastInstagramPostId: $('Publish Post').first().json.id\n} }];"
+      }
+    },
+    {
+      "id": "n13",
+      "name": "Mark Product Posted",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "upsert",
+        "projectId": {
+          "__rl": true,
+          "value": "waterpurifierapp-c81ae",
+          "mode": "id"
+        },
+        "database": "(default)",
+        "collection": "products",
+        "updateKey": "id",
+        "columns": "lastPostedAt,lastInstagramPostId"
+      },
+      "credentials": {
+        "googleFirebaseCloudFirestoreOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Firestore account"
+        }
+      }
+    },
+    {
+      "id": "n14",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "# Daily Instagram automation (Stage 7)\n\nFlow: Schedule -> Config -> Get Products (Firestore) -> Pick Product (least recently posted) -> Generate Caption (OpenAI) -> Parse Caption -> Generate Image (OpenAI) -> Build Post -> Create Media Container (Meta Graph) -> Wait -> Publish Post -> Mark Product Posted.\n\n## Setup\n1. Import this file: Workflows > Import from file.\n2. Create credentials in n8n (never paste secrets into nodes):\n   - Firestore: Google Firebase Cloud Firestore OAuth2 / service account for project waterpurifierapp-c81ae\n   - 'OpenAI Header Auth' (Header Auth): name = Authorization, value = Bearer <OPENAI_KEY>\n   - 'Meta Graph Token' (Query Auth): name = access_token, value = <long-lived token>\n3. Edit the Config node: set igUserId to your Instagram Business account ID.\n4. Products collection fields used: name, description, price, category, active (optional), lastPostedAt (set by this workflow).\n5. Run once manually, check the post, then activate the workflow.",
+        "height": 260,
+        "width": 1100
+      }
+    }
+  ],
+  "connections": {
+    "Daily Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Products": {
+      "main": [
+        [
+          {
+            "node": "Pick Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Product": {
+      "main": [
+        [
+          {
+            "node": "Generate Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Caption": {
+      "main": [
+        [
+          {
+            "node": "Parse Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Caption": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Build Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Post": {
+      "main": [
+        [
+          {
+            "node": "Create Media Container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Wait for Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Processing": {
+      "main": [
+        [
+          {
+            "node": "Publish Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Post": {
+      "main": [
+        [
+          {
+            "node": "Prepare Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Update": {
+      "main": [
+        [
+          {
+            "node": "Mark Product Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
