@@ -1,9 +1,10 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import { COLORS } from '@/constants/theme';
+import { useStore } from '@/context/StoreContext';
 
 /**
- * Simple text-based tab icon so Stage 1 works on Android/Web without
+ * Simple text-based tab icon so Stage 1-2 work on Android/Web without
  * requiring extra icon font downloads.
  */
 function TabIcon({ symbol }) {
@@ -11,6 +12,8 @@ function TabIcon({ symbol }) {
 }
 
 export default function CustomerTabLayout() {
+  const { cartCount } = useStore();
+
   return (
     <Tabs
       screenOptions={{
@@ -38,6 +41,7 @@ export default function CustomerTabLayout() {
         name="cart"
         options={{
           title: 'Cart',
+          tabBarBadge: cartCount > 0 ? cartCount : undefined,
           tabBarIcon: () => <TabIcon symbol="🛒" />,
         }}
       />

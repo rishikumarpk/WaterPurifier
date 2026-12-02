@@ -10,7 +10,8 @@ import { router } from 'expo-router';
 import CategoryChips from '@/components/CategoryChips';
 import ProductCard from '@/components/ProductCard';
 import { COLORS, RADIUS, SPACING } from '@/constants/theme';
-import { MOCK_PRODUCTS, PRODUCT_CATEGORIES } from '@/data/products';
+import { useStore } from '@/context/StoreContext';
+import { PRODUCT_CATEGORIES } from '@/data/products';
 
 /**
  * Customer Catalog Screen:
@@ -19,12 +20,13 @@ import { MOCK_PRODUCTS, PRODUCT_CATEGORIES } from '@/data/products';
  * - 2-column responsive grid of 52 products
  */
 export default function CatalogScreen() {
+  const { products, productsSource } = useStore();
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return MOCK_PRODUCTS.filter((item) => {
+    return products.filter((item) => {
       const matchesCategory =
         selectedCategory === 'All' || item.category === selectedCategory;
       if (!matchesCategory) return false;
@@ -35,7 +37,7 @@ export default function CatalogScreen() {
         item.description.toLowerCase().includes(query)
       );
     });
-  }, [selectedCategory, searchQuery]);
+  }, [products, selectedCategory, searchQuery]);
 
   return (
     <View style={styles.container}>
@@ -57,7 +59,7 @@ export default function CatalogScreen() {
       />
 
       <Text style={styles.countText}>
-        Showing {filteredProducts.length} of {MOCK_PRODUCTS.length} products
+        Showing {filteredProducts.length} of {products.length} products ({productsSource})
       </Text>
 
       <FlatList

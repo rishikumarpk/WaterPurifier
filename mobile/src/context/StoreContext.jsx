@@ -1,24 +1,85 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { MOCK_PRODUCTS } from '@/data/products';
+import {
+  createOrderInFirestore,
+  createServiceRequestInFirestore,
+  fetchProductsFromFirestore,
+  fetchUserOrdersFromFirestore,
+  fetchUserServiceRequestsFromFirestore,
+  updateUserProfileInFirestore,
+} from '@/services/firestoreService';
+import { useAuth } from './AuthContext';
 
 const StoreContext = createContext(null);
 
-const INITIAL_PROFILE = {
-  name: 'Guest Customer',
-  email: 'customer@example.com',
-  phone: '+91 98765 43210',
-  address: '42 MG Road, Indiranagar, Bengaluru 560038',
+const EMPTY_PROFILE = {
+  name: '',
+  email: '',
+  phone: '',
+  address: '',
 };
 
 /**
- * Provides shared app state (cart, orders, service requests, profile)
- * across all customer screens. In Stage 3, the mutators here will sync
- * directly with Cloud Firestore.
+ * Provides shared app state (products, cart, orders, service requests, profile)
+ * backed by Cloud Firestore when Firebase is configured and a user is signed in.
  */
 export function StoreProvider({ children }) {
+  const { user, userProfile, isFirebaseConfigured, refreshProfile } = useAuth();
+
+  const [products, setProducts] = useState(MOCK_PRODUCTS);
+  const [productsSource, setProductsSource] = useState('mock');
   const [cart, setCart] = useState([]);
   const [orders, setOrders] = useState([]);
   const [serviceRequests, setServiceRequests] = useState([]);
-  const [profile, setProfile] = useState(INITIAL_PROFILE);
+  const [profile, setProfile] = useState(EMPTY_PROFILE);
+
+  const reloadProducts = useCallback(async () => {
+    try {
+      const firestoreProducts = await fetchProductsFromFirestore();
+      if (firestoreProducts && firestoreProducts.length > 0) {
+        setProducts(firestoreProducts);
+        setProductsSource('firestore');
+      } else {
+        setProducts(MOCK_PRODUCTS);
+        setProductsSource('mock');
+      }
+    } catch (err) {
+      console.warn('Using mock products (Firestore fetch failed):', err.message);
+      setProducts(MOCK_PRODUCTS);
+      setProductsSource('mock');
+    }
+  }, []);
+
+  useEffect(() => {
+    reloadProducts();
+  }, [reloadProducts]);
+
+  useEffect(() => {
+    if (!user) {
+      setOrders([]);
+      setServiceRequests([]);
+      setProfile(EMPTY_PROFILE);
+      setCart([]);
+      return;
+    }
+
+    setProfile({
+      name: userProfile?.name || '',
+      email: userProfile?.email || user.email || '',
+      phone: userProfile?.phone || '',
+      address: userProfile?.address || '',
+    });
+
+    if (isFirebaseConfigured) {
+      fetchUserOrdersFromFirestore(user.uid)
+        .then(setOrders)
+        .catch((err) => console.warn('Failed to load orders:', err.message));
+
+      fetchUserServiceRequestsFromFirestore(user.uid)
+        .then(setServiceRequests)
+        .catch((err) => console.warn('Failed to load services:', err.message));
+    }
+  }, [user, userProfile, isFirebaseConfigured]);
 
   const addToCart = (product, quantity = 1) => {
     setCart((prev) => {
@@ -68,10 +129,12 @@ export function StoreProvider({ children }) {
     [cart]
   );
 
-  const placeOrder = ({ shippingAddress, phone, paymentMethod }) => {
-    const newOrder = {
-      id: `ORD-${Date.now().toString().slice(-6)}`,
-      userRole: 'customer',
+  const placeOrder = async ({ shippingAddress, phone, paymentMethod }) => {
+    if (!user) throw new Error('You must be signed in to place an order.');
+
+    const orderPayload = {
+      userRole: userProfile?.role || 'customer',
+      customerName: profile.name || user.email,
       items: cart.map((item) => ({
         productId: item.product.id,
         sku: item.product.sku,
@@ -83,36 +146,48 @@ export function StoreProvider({ children }) {
       shippingAddress,
       phone,
       paymentMethod,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
     };
 
-    setOrders((prev) => [newOrder, ...prev]);
+    const created = await createOrderInFirestore(user.uid, orderPayload);
+    setOrders((prev) => [created, ...prev]);
     clearCart();
-    return newOrder;
+    return created;
   };
 
-  const bookService = ({ purifierModel, issueType, preferredDate, address, notes }) => {
-    const newRequest = {
-      id: `SRV-${Date.now().toString().slice(-6)}`,
+  const bookService = async ({
+    purifierModel,
+    issueType,
+    preferredDate,
+    address,
+    notes,
+  }) => {
+    if (!user) throw new Error('You must be signed in to book a service.');
+
+    const created = await createServiceRequestInFirestore(user.uid, {
+      customerName: profile.name || user.email,
       purifierModel,
       issueType,
       preferredDate,
       address,
       notes,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-    };
+    });
 
-    setServiceRequests((prev) => [newRequest, ...prev]);
-    return newRequest;
+    setServiceRequests((prev) => [created, ...prev]);
+    return created;
   };
 
-  const updateProfile = (nextProfile) => {
-    setProfile((prev) => ({ ...prev, ...nextProfile }));
+  const updateProfile = async (nextProfile) => {
+    if (!user) throw new Error('You must be signed in to update your profile.');
+    const merged = { ...profile, ...nextProfile };
+    await updateUserProfileInFirestore(user.uid, merged);
+    setProfile(merged);
+    await refreshProfile();
   };
 
   const value = {
+    products,
+    productsSource,
+    reloadProducts,
     cart,
     cartCount,
     cartTotal,
@@ -131,9 +206,6 @@ export function StoreProvider({ children }) {
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 
-/**
- * Custom hook to access store state and actions.
- */
 export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) {

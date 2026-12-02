@@ -1,9 +1,31 @@
 import { Redirect } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { COLORS } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 
 /**
- * Entry route: sends users straight to the Customer Catalog in Stage 1.
- * In Stage 3, this will route based on Firebase Auth state and user role.
+ * Auth Gate: waits for Firebase Auth to restore any saved session,
+ * then routes signed-in users to the Customer Catalog or guests to Login.
  */
 export default function Index() {
-  return <Redirect href="/(customer)" />;
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
+
+  return <Redirect href={user ? '/(customer)' : '/(auth)/login'} />;
 }
+
+const styles = StyleSheet.create({
+  loader: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.background,
+  },
+});
